@@ -1,0 +1,232 @@
+{
+  "name": "ARSOP Formulario - Recepcion y Respuesta",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "arsop-form",
+        "responseMode": "onReceived",
+        "options": {
+          "responseData": "firstEntryJson"
+        }
+      },
+      "id": "webhook_arsop",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "nombre",
+              "value": "={{$json.nombre || $json.name || ''}}"
+            },
+            {
+              "name": "email",
+              "value": "={{$json.email || $json.correo || ''}}"
+            },
+            {
+              "name": "requerimiento",
+              "value": "={{$json.requerimiento || $json.message || ''}}"
+            },
+            {
+              "name": "consulta_adicional",
+              "value": "={{$json.consulta_adicional || $json.consultaAdicional || ''}}"
+            }
+          ]
+        }
+      },
+      "id": "set_normalizar",
+      "name": "Normalizar datos",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        -300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const nombre = $json.nombre?.trim();\nconst email = $json.email?.trim();\nconst requerimiento = $json.requerimiento?.trim();\nconst consultaAdicional = $json.consulta_adicional?.trim();\n\nconst tieneConsultaAdicional = !!consultaAdicional;\nconst resumen = requerimiento ? requerimiento.slice(0, 200) : '';\n\nreturn [\n  {\n    json: {\n      ...$json,\n      nombre,\n      email,\n      requerimiento,\n      consulta_adicional: consultaAdicional,\n      tieneConsultaAdicional,\n      resumen,\n    },\n  },\n];\n"
+      },
+      "id": "fn_analizar",
+      "name": "Analizar requerimiento",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [
+        -70,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$credentials.smtp.user}}",
+        "toEmail": "jose.lagos@cybertrust.cl",
+        "subject": "Nuevo requerimiento ARSOP - {{$json.nombre || 'Sin nombre'}}",
+        "text": "Se recibio un nuevo formulario ARSOP.\n\nNombre: {{$json.nombre}}\nEmail: {{$json.email}}\nRequerimiento: {{$json.requerimiento}}\nConsulta adicional: {{$json.consulta_adicional || 'No'}}\n\nResumen: {{$json.resumen}}\n"
+      },
+      "id": "email_jose",
+      "name": "Notificar a Jose Lagos",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [
+        160,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "smtp",
+          "name": "SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.tieneConsultaAdicional}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      },
+      "id": "if_consulta",
+      "name": "Tiene consulta adicional?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$credentials.smtp.user}}",
+        "toEmail": "={{$json.email}}",
+        "subject": "Hemos recibido tu solicitud ARSOP",
+        "text": "Hola {{$json.nombre || 'hola'}},\n\nHemos recibido tu solicitud asociada a tus derechos ARSOP conforme a la Ley de Proteccion de Datos en Chile. Si no se requiere informacion adicional, responderemos dentro de los proximos 14 dias habiles.\n\nGracias,\nEquipo de Proteccion de Datos\n"
+      },
+      "id": "email_solicitante",
+      "name": "Responder al solicitante",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [
+        610,
+        -100
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "smtp",
+          "name": "SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "responseCode": 200,
+        "responseData": "={{ { ok: true, message: 'Formulario recibido' } }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "resp_webhook",
+      "name": "Respuesta Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        610,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalizar datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar datos": {
+      "main": [
+        [
+          {
+            "node": "Analizar requerimiento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizar requerimiento": {
+      "main": [
+        [
+          {
+            "node": "Notificar a Jose Lagos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notificar a Jose Lagos": {
+      "main": [
+        [
+          {
+            "node": "Tiene consulta adicional?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tiene consulta adicional?": {
+      "main": [
+        [
+          {
+            "node": "Respuesta Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder al solicitante",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respuesta Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": []
+}
